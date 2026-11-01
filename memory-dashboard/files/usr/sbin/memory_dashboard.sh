@@ -9,6 +9,7 @@
 #   memory_dashboard.sh                  — run all sections
 #   memory_dashboard.sh -s SECTION,...   — run only specified section(s)
 #   memory_dashboard.sh --no-drop-cache  — keep the kernel page cache intact
+#   memory_dashboard.sh --skb-recycler-flush — flush the SKB recycler before collecting
 #   memory_dashboard.sh -h               — show help
 #
 # Sections: meminfo, subsys, kernel, wifi, wifi_cc, mhi, skb_recycler,
@@ -19,12 +20,14 @@
 
 usage() {
 	cat <<EOF
-Usage: $0 [-s SECTION[,SECTION,...]] [-n|--no-drop-cache] [-h]
+Usage: $0 [-s SECTION[,SECTION,...]] [-n|--no-drop-cache] [--skb-recycler-flush] [-h]
 
 Options:
   -s SECTION,...  Run only the specified section(s) (comma-separated)
   -n, --no-drop-cache
                   Do not drop the kernel page cache before collecting meminfo
+  --skb-recycler-flush
+                   Flush the SKB recycler before collecting memory information
   -h              Show this help message
 
 Sections:
@@ -82,6 +85,7 @@ get_physical_ddr_mb() {
 RUN_ALL=1
 SECTIONS=""
 DROP_CACHE=1
+SKB_RECYCLER_FLUSH=0
 
 while [ "$#" -gt 0 ]; do
 	case "$1" in
@@ -100,6 +104,10 @@ while [ "$#" -gt 0 ]; do
 			DROP_CACHE=0
 			shift
 			;;
+		--skb-recycler-flush|--flush-skb_recycler)
+			SKB_RECYCLER_FLUSH=1
+			shift
+			;;
 		-h|--help)
 			usage
 			;;
@@ -108,6 +116,8 @@ while [ "$#" -gt 0 ]; do
 			;;
 	esac
 done
+
+[ "$SKB_RECYCLER_FLUSH" = "1" ] && echo 1 > /proc/net/skb_recycler/flush
 
 run_section() {
 	[ "$RUN_ALL" = "1" ] && return 0
