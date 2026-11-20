@@ -1,0 +1,74 @@
+#!/bin/sh /etc/rc.common
+# Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+# SPDX-License-Identifier: ISC
+
+START=95
+
+MEM_PROFILE="/etc/mem-profile"
+GLOBAL_INI="/ini/global.ini"
+
+LOG_TAG="extender"
+
+_kmsg() { echo "<$1>$LOG_TAG: $2" > /dev/kmsg 2>/dev/null; }
+
+log_info() {
+        logger -t "$LOG_TAG" -p daemon.info "$1"
+        _kmsg 6 "$1"
+}
+
+log_warn() {
+        logger -t "$LOG_TAG" -p daemon.warn "$1"
+        _kmsg 4 "$1"
+}
+
+log_err() {
+        logger -t "$LOG_TAG" -p daemon.error "$1"
+        _kmsg 3 "$1"
+}
+
+start()
+{
+        local profile
+
+        log_info "Starting extender configuration"
+
+        profile="$(cat "$MEM_PROFILE" 2>/dev/null)"
+        log_info "mem-profile='${profile:-<not set>}'"
+
+        if [ "$profile" = "balanced" ]; then
+                log_info "Balanced profile detected"
+
+                uci set extender.general.enabled='1'
+                uci commit extender
+
+                if grep -qs "^target_mem_mode=1$" "$GLOBAL_INI"; then
+                        log_info "target_mem_mode=1 already present"
+                else
+                        echo "target_mem_mode=1" >> "$GLOBAL_INI"
+                        log_info "Added target_mem_mode=1 to $GLOBAL_INI"
+                fi
+
+                log_info "Extender enabled"
+        else
+                log_warn "Profile is not balanced, disabling extender"
+
+                uci set extender.general.enabled='0'
+                uci commit extender
+
+                if grep -qs "^target_mem_mode=1$" "$GLOBAL_INI"; then
+                        sed -i '/^target_mem_mode=1$/d' "$GLOBAL_INI"
+                        log_info "Removed target_mem_mode=1 from $GLOBAL_INI"
+                else
+                        log_info "target_mem_mode=1 already absent"
+                fi
+
+                log_info "Extender disabled"
+        fi
+
+        log_info "Extender configuration completed"
+}
+
+stop()
+{
+        return 0
+}
