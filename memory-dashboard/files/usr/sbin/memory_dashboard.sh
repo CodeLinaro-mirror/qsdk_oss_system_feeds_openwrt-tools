@@ -59,7 +59,31 @@ EOF
 	exit 0
 }
 
+get_bootarg_memory_mb() {
+	local bootargs mem_arg amount
+	bootargs=$(cat /proc/cmdline 2>/dev/null)
+	mem_arg=$(printf '%s\n' "$bootargs" | tr ' ' '\n' | awk -F= '$1 == "mem" { print $2; exit }')
+	if [ -z "$mem_arg" ]; then
+		bootargs=$(fw_printenv bootargs 2>/dev/null)
+		mem_arg=$(printf '%s\n' "$bootargs" | tr ' ' '\n' | awk -F= '$1 == "mem" { print $2; exit }')
+	fi
+	case "$mem_arg" in
+		*[Mm])
+			amount=${mem_arg%?}
+			case "$amount" in ''|*[!0-9]*) return 1 ;; esac
+			echo "$amount"
+			;;
+		*) return 1 ;;
+	esac
+}
+
 get_physical_ddr_mb() {
+	local bootarg_mb
+	bootarg_mb=$(get_bootarg_memory_mb) && {
+		echo "$bootarg_mb"
+		return
+	}
+
 	local reg_file
 	reg_file=$(ls /sys/firmware/devicetree/base/memory@*/reg 2>/dev/null | head -1)
 
@@ -140,6 +164,12 @@ format_fw_size() {
 }
 
 get_physical_ddr() {
+	local bootarg_mb
+	bootarg_mb=$(get_bootarg_memory_mb) && {
+		echo "$bootarg_mb MB"
+		return
+	}
+
 	total=0
 	for mem in /sys/firmware/devicetree/base/memory@*/reg; do
 		[ -f "$mem" ] || continue
